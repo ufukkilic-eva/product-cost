@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Product Cost Management App
 
-## Getting Started
+A modern, dark-mode focused web application for managing product costs with bulk entry capabilities. Built with Next.js, Tailwind CSS, and shadcn/ui.
 
-First, run the development server:
+## 🚀 Tech Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Framework:** [Next.js](https://nextjs.org/) (App Router)
+- **Styling:** [Tailwind CSS](https://tailwindcss.com/)
+- **UI Components:** [shadcn/ui](https://ui.shadcn.com/) (Radix UI)
+- **Data Grid:** [Glide Data Grid](https://grid.glideapps.com/)
+- **State Management:** React Hooks
+- **Icons:** [Lucide React](https://lucide.dev/)
+- **Theming:** [next-themes](https://github.com/pacocoursey/next-themes)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## ✨ Features
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Advanced Data Grid:** High-performance, spreadsheet-like interface using Glide Data Grid.
+- **Bulk Entry:** Efficiently copy-paste and manage large datasets.
+- **Dark Mode:** Fully implementing the Brandflow design system with a strict dark theme.
+- **Responsive Design:** Optimized for various screen sizes.
+- **Cost Analysis:** Visual indicators for missing costs and validation status.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 🛠️ Installation
 
-## Learn More
+1.  **Clone the repository:**
 
-To learn more about Next.js, take a look at the following resources:
+    ```bash
+    git clone https://github.com/ufukkilic-eva/product-cost.git
+    cd product-cost
+    ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2.  **Install dependencies:**
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+    ```bash
+    npm install --legacy-peer-deps
+    ```
 
-## Deploy on Vercel
+    > **Note:** The `--legacy-peer-deps` flag (or using the included `.npmrc`) is required due to a peer dependency conflict between `marked` and `@glideapps/glide-data-grid`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+3.  **Run the development server:**
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+    ```bash
+    npm run dev
+    ```
+
+    Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+## 📂 Project Structure
+
+- `app/`: Next.js App Router pages and layouts.
+- `components/`: Reusable UI components.
+    - `components/ui/`: shadcn/ui primitive components.
+    - `components/bulk-entry/`: Specialized components for the bulk entry feature.
+- `lib/`: Utility functions, type definitions, and validators.
+- `public/`: Static assets.
+
+## 🎨 Styling
+
+The project uses a custom implementation of the **Brandflow Design System**, enforcing a cohesive dark mode aesthetic.
+
+- **Global Styles:** defined in `app/globals.css`.
+- **Theme Provider:** Wrapped in `app/layout.tsx` to handle theme context.
+- **Tailwind Config:** Custom color tokens and extensions in `components.json` and globals.
