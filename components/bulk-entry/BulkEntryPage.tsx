@@ -26,14 +26,17 @@ import { ReviewChangesDialog } from "./ReviewChangesDialog";
 import { Save, RefreshCcw, AlertCircle } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-import GlideVariant from "./GlideVariant";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import dynamic from "next/dynamic";
+const GlideVariant = dynamic(() => import("./GlideVariant"), {
+    loading: () => <div className="flex items-center justify-center h-full text-muted-foreground">Loading Grid...</div>,
+    ssr: false
+});
+
 import {
-    Table as TableIcon,
-    Sidebar,
     Filter,
     ArrowLeft,
-    Check
+    Check,
+    ClipboardList
 } from "lucide-react";
 import {
     Popover,
@@ -53,10 +56,10 @@ import { Badge } from "@/components/ui/badge";
 
 export default function BulkEntryPage() {
     const [rows, setRows] = useState<ProductCostRow[]>([]);
-    const [viewMode, setViewMode] = useState<"table" | "glide">("glide");
     const [isReviewOpen, setIsReviewOpen] = useState(false);
     const [rowsToSave, setRowsToSave] = useState<ProductCostRow[]>([]);
     const [hasMounted, setHasMounted] = useState(false);
+    const [costFilter, setCostFilter] = useState<"all" | "with-cost" | "missing-cost">("all");
 
     // Stats Calculation
     const stats = useMemo(() => {
@@ -213,11 +216,22 @@ export default function BulkEntryPage() {
     }, [activeFilters, rows.length]);
 
     const filteredRows = useMemo(() => {
-        // If no filters, always return all rows (reactive to edits)
-        if (Object.keys(activeFilters).length === 0) return rows;
-        // Return rows that are in the whitelist
-        return rows.filter(r => filteredAsins.has(r.asin));
-    }, [rows, filteredAsins, activeFilters]);
+        let result = rows;
+
+        // Apply activeFilters if any
+        if (Object.keys(activeFilters).length > 0) {
+            result = result.filter(r => filteredAsins.has(r.asin));
+        }
+
+        // Apply cost filter
+        if (costFilter === "with-cost") {
+            result = result.filter(r => r.productCost !== null && r.productCost !== undefined);
+        } else if (costFilter === "missing-cost") {
+            result = result.filter(r => r.productCost === null || r.productCost === undefined);
+        }
+
+        return result;
+    }, [rows, filteredAsins, activeFilters, costFilter]);
 
     const getUniqueValues = (key: string) => {
         const set = new Set<string>();
@@ -286,74 +300,52 @@ export default function BulkEntryPage() {
         meta: tableMeta
     });
 
-    const handleBulkPaste = (text: string, mode: "3-col" | "1-col") => {
-        const lines = text.trim().split(/\r?\n/).filter(l => l.trim() !== "");
-
+    const handleBulkPaste = (text: string, mode: "3-col" | "1-col", marketplace?: string) => {
         const applyUpdates = (newRows: ProductCostRow[], count: number) => {
             setRows(newRows);
-            // UX: Bulk Import is treated as an immediate "Commit".
-            // We do not set 'source' to 'pasted', so these don't appear in the Floating Bar.
-            // They are considered "Saved".
             toast.success(`Successfully imported and saved ${count} products.`);
         };
 
-        if (mode === "3-col") {
-            const result = parseContent(text);
-            let updatedCount = 0;
-            const newRows = [...rows];
+        const result = parseContent(text);
+        let updatedCount = 0;
+        const newRows = [...rows];
 
-            result.rows.forEach(pRow => {
-                const matchIndex = newRows.findIndex(
-                    r => r.asin === pRow.asin || r.sku === pRow.sku
-                );
-                if (matchIndex !== -1) {
-                    newRows[matchIndex] = {
-                        ...newRows[matchIndex],
-                        productCost: pRow.productCost,
-                        status: pRow.productCost ? "valid" : "invalid",
-                        errors: pRow.productCost ? [] : [{ field: "productCost", message: "Missing cost" }],
-                        source: undefined, // Clears any previous 'manual' flag too, effectively "Saving" it.
-                        originalCost: pRow.productCost
-                    };
-                    updatedCount++;
-                }
-            });
-            applyUpdates(newRows, updatedCount);
+        // Filter target rows by marketplace if specified
+        const targetRowIndices = marketplace
+            ? rows.map((r, i) => r.marketplace === marketplace ? i : -1).filter(i => i !== -1)
+            : rows.map((_, i) => i);
 
-        } else {
-            const filteredRows = table.getFilteredRowModel().rows;
-            if (filteredRows.length === 0) {
-                toast.error("No filtered rows visible to apply costs to.");
-                return;
+        result.rows.forEach(pRow => {
+            // Find match only within target rows (filtered by marketplace)
+            const matchIndex = newRows.findIndex((r, i) =>
+                targetRowIndices.includes(i) && (r.asin === pRow.asin || r.sku === pRow.sku)
+            );
+
+            if (matchIndex !== -1) {
+                newRows[matchIndex] = {
+                    ...newRows[matchIndex],
+                    productCost: pRow.productCost,
+                    status: pRow.productCost ? "valid" : "invalid",
+                    errors: pRow.productCost ? [] : [{ field: "productCost", message: "Missing cost" }],
+                    source: undefined,
+                    originalCost: pRow.productCost,
+                    updatedAt: new Date()
+                };
+                updatedCount++;
             }
-            const costs = lines.map(line => {
-                const cleaned = line.replace(/[$€£¥₺]/g, "").replace(/,/g, ".").trim();
-                return parseFloat(cleaned);
-            });
+        });
 
-            const newRows = [...rows];
-            let appliedCount = 0;
-
-            for (let i = 0; i < Math.min(costs.length, filteredRows.length); i++) {
-                const targetRow = filteredRows[i].original;
-                const absoluteIndex = targetRow.rowIndex - 1;
-
-                const cost = costs[i];
-                if (!isNaN(cost) && newRows[absoluteIndex]) {
-                    newRows[absoluteIndex] = {
-                        ...newRows[absoluteIndex],
-                        productCost: cost,
-                        status: "valid",
-                        errors: [],
-                        source: undefined, // Immediate Save
-                        originalCost: cost
-                    };
-                    appliedCount++;
-                }
-            }
-            applyUpdates(newRows, appliedCount);
-        }
+        applyUpdates(newRows, updatedCount);
     };
+
+    // Get unique marketplaces for the dialog
+    const uniqueMarketplaces = useMemo(() => {
+        const set = new Set<string>();
+        rows.forEach(row => {
+            if (row.marketplace) set.add(row.marketplace);
+        });
+        return Array.from(set).sort();
+    }, [rows]);
 
     if (!hasMounted) {
         return null;
@@ -361,47 +353,84 @@ export default function BulkEntryPage() {
 
     return (
         <TooltipProvider>
-            <div className="container mx-auto py-8 max-w-[1400px] h-screen flex flex-col relative">
-                <div className="flex items-center justify-between mb-6 shrink-0">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">Product Costs</h1>
-                        <p className="text-muted-foreground">Manage and bulk update product costs.</p>
+            <div className="container mx-auto py-8 max-w-[1600px] h-screen flex flex-col relative">
+                {/* Breadcrumb */}
+                <div className="text-sm text-muted-foreground mb-2">
+                    Product Analytics <span className="mx-2">›</span> <span className="text-foreground font-medium">Product Cost</span>
+                </div>
+
+                {/* Page Header */}
+                <div className="mb-6 shrink-0">
+                    <h1 className="text-2xl font-bold tracking-tight">Product Cost</h1>
+                    <p className="text-muted-foreground">Manage product costs across all marketplaces with spreadsheet-like editing</p>
+                </div>
+
+                {/* Search & Stats Row */}
+                <div className="mb-4 flex items-center justify-between gap-4">
+                    <div className="flex-1 max-w-md">
+                        <input
+                            type="text"
+                            placeholder="Search by product name, ASIN, SKU..."
+                            className="w-full px-4 py-2 rounded-md border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                        />
                     </div>
-                    <div className="flex gap-3 items-center">
-                        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as any)} className="w-[300px]">
-                            <TabsList className="grid w-full grid-cols-2">
-                                <TabsTrigger value="table" className="flex gap-2">
-                                    <TableIcon className="h-4 w-4" />
-                                    Table
-                                </TabsTrigger>
-                                <TabsTrigger value="glide" className="flex gap-2">
-                                    <Sidebar className="h-4 w-4" />
-                                    Glide
-                                </TabsTrigger>
-                            </TabsList>
-                        </Tabs>
+                    <StatsSummary total={stats.total} valid={stats.valid} missing={stats.missing} />
+                </div>
 
-
+                {/* Main Card */}
+                <div className="flex-1 overflow-hidden pb-16 border rounded-lg bg-card">
+                    {/* Card Header */}
+                    <div className="flex items-center justify-between px-4 py-3 border-b">
+                        <div className="flex items-center gap-4">
+                            <h2 className="font-semibold">Product costs</h2>
+                            {/* Cost Filter Tabs */}
+                            <div className="flex items-center gap-1 bg-muted rounded-md p-1">
+                                <button
+                                    onClick={() => setCostFilter("all")}
+                                    className={cn(
+                                        "px-3 py-1 text-sm rounded transition-colors",
+                                        costFilter === "all"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    All
+                                </button>
+                                <button
+                                    onClick={() => setCostFilter("with-cost")}
+                                    className={cn(
+                                        "px-3 py-1 text-sm rounded transition-colors",
+                                        costFilter === "with-cost"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    With Cost
+                                </button>
+                                <button
+                                    onClick={() => setCostFilter("missing-cost")}
+                                    className={cn(
+                                        "px-3 py-1 text-sm rounded transition-colors",
+                                        costFilter === "missing-cost"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    Missing Cost
+                                </button>
+                            </div>
+                        </div>
                         <BulkPasteDialog
                             onPaste={handleBulkPaste}
                             filteredRows={table.getFilteredRowModel().rows}
                             allRows={rows}
+                            marketplaces={uniqueMarketplaces}
                         />
-                        {/* Header Save Button REMOVED */}
                     </div>
-                </div>
 
-                <div className="mb-4 flex items-center justify-between">
-                    <StatsSummary total={stats.total} valid={stats.valid} missing={stats.missing} />
-
-
-                </div>
-
-                <div className="flex-1 overflow-hidden pb-16">
-                    {viewMode === "table" ? (
-                        <DataTable columns={columns} table={table} />
-                    ) : (
-                        (() => {
+                    {/* Grid */}
+                    <div className="h-[calc(100%-60px)]">
+                        {(() => {
                             const sortedRows = table.getPrePaginationRowModel().rows.map(r => r.original);
                             return (
                                 <GlideVariant
@@ -431,8 +460,8 @@ export default function BulkEntryPage() {
                                     onFullUpdate={setRows}
                                 />
                             );
-                        })()
-                    )}
+                        })()}
+                    </div>
                 </div>
 
                 {hasChanges && (

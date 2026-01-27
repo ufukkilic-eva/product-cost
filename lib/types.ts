@@ -19,6 +19,8 @@ export interface ProductCostRow {
   productName?: string;
   imageUrl?: string;
   tags?: string[];
+  marketplace?: string;
+  updatedAt?: Date | null;
 }
 
 export interface ParseResult {

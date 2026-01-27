@@ -10,10 +10,9 @@ import {
     DialogTitle,
     DialogTrigger,
     DialogFooter,
-    DialogClose,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { ClipboardPaste, Info, ArrowLeft, Table2, MousePointerClick, AlertCircle } from "lucide-react";
+import { ClipboardPaste, Info, ArrowLeft, AlertCircle, ChevronDown, Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ProductCostRow } from "@/lib/types";
 import { parseContent } from "@/lib/parser";
@@ -26,47 +25,68 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+    Command,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
+} from "@/components/ui/command";
 import { Row } from "@tanstack/react-table";
+import { cn } from "@/lib/utils";
 
 interface BulkPasteDialogProps {
-    onPaste: (text: string, mode: "3-col" | "1-col") => void;
+    onPaste: (text: string, mode: "3-col" | "1-col", marketplace?: string) => void;
     filteredRows: Row<ProductCostRow>[];
     allRows: ProductCostRow[];
+    marketplaces?: string[];
 }
 
-export function BulkPasteDialog({ onPaste, filteredRows, allRows }: BulkPasteDialogProps) {
+const getMarketplaceFlag = (marketplace: string): string => {
+    const flags: Record<string, string> = {
+        "DE": "🇩🇪",
+        "UK": "🇬🇧",
+        "FR": "🇫🇷",
+        "IT": "🇮🇹",
+        "ES": "🇪🇸",
+        "US": "🇺🇸"
+    };
+    return flags[marketplace] || "🏳️";
+};
+
+export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces = [] }: BulkPasteDialogProps) {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<"input" | "preview">("input");
     const [text, setText] = useState("");
     const [analysis, setAnalysis] = useState<{ type: "empty" | "1-col" | "3-col", rows: number, preview: string } | null>(null);
     const [previewData, setPreviewData] = useState<{ asin: string, sku: string, cost: number, currentCost?: number | null, status: "matched" | "unmatched" }[]>([]);
+    const [selectedMarketplace, setSelectedMarketplace] = useState<string>("");
+    const [marketplaceOpen, setMarketplaceOpen] = useState(false);
 
     const analyzeText = (input: string) => {
-        if (!input.trim()) {
+        if (!input || typeof input !== 'string' || !input.trim()) {
             setAnalysis(null);
             return;
         }
         const lines = input.trim().split(/\r?\n/).filter(line => line.trim() !== "");
-        if (lines.length === 0) return;
+        if (!lines || lines.length === 0) return;
 
         const firstLine = lines[0];
         const separator = firstLine.includes("\t") ? "\t" : (firstLine.includes(",") ? "," : null);
         const parts = separator ? firstLine.split(separator) : [firstLine];
         const isMultiColumn = parts.length > 1;
 
-        if (isMultiColumn) {
-            setAnalysis({
-                type: "3-col",
-                rows: lines.length,
-                preview: `Matching ${lines.length} rows by ASIN/SKU.`
-            });
-        } else {
-            setAnalysis({
-                type: "1-col",
-                rows: lines.length,
-                preview: `Applying to TOP ${Math.min(lines.length, filteredRows.length)} filtered rows.`
-            });
-        }
+        setAnalysis({
+            type: "3-col",
+            rows: lines.length,
+            preview: `Matching ${lines.length} rows by ASIN/SKU.`
+        });
     };
 
     const handleChange = (val: string) => {
@@ -74,55 +94,53 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows }: BulkPasteDia
         analyzeText(val);
     }
 
+    const handleMarketplaceSelect = (marketplace: string) => {
+        setSelectedMarketplace(marketplace);
+        setMarketplaceOpen(false);
+        // Re-analyze with new marketplace
+        if (text) {
+            const lines = text.trim().split(/\r?\n/).filter(line => line.trim() !== "");
+            if (lines.length > 0) {
+                setAnalysis({
+                    type: "3-col",
+                    rows: lines.length,
+                    preview: `Matching ${lines.length} rows by ASIN/SKU.`
+                });
+            }
+        }
+    };
+
     const handlePreview = () => {
         if (!analysis || analysis.type === "empty") return;
 
-        const lines = text.trim().split(/\r?\n/).filter(l => l.trim() !== "");
         const previews: typeof previewData = [];
+        const result = parseContent(text);
 
-        if (analysis.type === "3-col") {
-            // 3-Col Logic
-            const result = parseContent(text);
-            result.rows.forEach(pRow => {
-                const match = allRows.find(r => r.asin === pRow.asin || r.sku === pRow.sku);
-                if (match) {
-                    previews.push({
-                        asin: match.asin,
-                        sku: match.sku,
-                        cost: pRow.productCost ?? 0,
-                        currentCost: match.productCost,
-                        status: "matched"
-                    });
-                }
-            });
-        } else {
-            // 1-Col Logic
-            const costs = lines.map(line => {
-                const cleaned = line.replace(/[$€£¥₺]/g, "").replace(/,/g, ".").trim();
-                return parseFloat(cleaned);
-            });
+        // Filter by marketplace if selected
+        const targetRows = selectedMarketplace
+            ? allRows.filter(r => r.marketplace === selectedMarketplace)
+            : allRows;
 
-            for (let i = 0; i < Math.min(costs.length, filteredRows.length); i++) {
-                const targetRow = filteredRows[i].original; // Already ProductCostRow
-                const cost = costs[i];
-                if (!isNaN(cost)) {
-                    previews.push({
-                        asin: targetRow.asin,
-                        sku: targetRow.sku,
-                        cost: cost,
-                        currentCost: targetRow.productCost,
-                        status: "matched"
-                    });
-                }
+        result.rows.forEach(pRow => {
+            const match = targetRows.find(r => r.asin === pRow.asin || r.sku === pRow.sku);
+            if (match) {
+                previews.push({
+                    asin: match.asin,
+                    sku: match.sku,
+                    cost: pRow.productCost ?? 0,
+                    currentCost: match.productCost,
+                    status: "matched"
+                });
             }
-        }
+        });
+
         setPreviewData(previews);
         setStep("preview");
     };
 
     const handleConfirm = () => {
         if (!analysis || analysis.type === "empty") return;
-        onPaste(text, analysis.type);
+        onPaste(text, "3-col", selectedMarketplace || undefined);
         reset();
     }
 
@@ -133,13 +151,14 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows }: BulkPasteDia
             setText("");
             setAnalysis(null);
             setPreviewData([]);
+            setSelectedMarketplace("");
         }, 300);
     }
 
     return (
         <Dialog open={open} onOpenChange={(val) => { if (!val) reset(); else setOpen(true); }}>
             <DialogTrigger asChild>
-                <Button className="gap-2">
+                <Button variant="outline" className="gap-2">
                     <ClipboardPaste className="h-4 w-4" />
                     Bulk Import Options
                 </Button>
@@ -155,7 +174,7 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows }: BulkPasteDia
                         <DialogTitle>{step === "input" ? "Import Product Costs" : "Preview Import"}</DialogTitle>
                         <DialogDescription>
                             {step === "input"
-                                ? "Choose how you want to update costs below."
+                                ? "Paste your ASIN/SKU and Cost data to bulk update product costs for the selected marketplace. Format: ASIN, SKU, Cost (tab or comma separated)."
                                 : `Review the ${previewData.length} changes that will be applied.`}
                         </DialogDescription>
                     </div>
@@ -163,34 +182,58 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows }: BulkPasteDia
 
                 {step === "input" ? (
                     <div className="space-y-4 py-2">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="border rounded-md p-4 bg-blue-50/50 border-blue-100 flex flex-col gap-2">
-                                <div className="flex items-center gap-2 font-semibold text-blue-900">
-                                    <Table2 className="h-4 w-4" />
-                                    Option A: Smart Match
-                                </div>
-                                <p className="text-xs text-blue-700 leading-relaxed">
-                                    Paste <strong>3 columns</strong> (ASIN, SKU, Cost). Matches globally.
-                                </p>
-                            </div>
-
-                            <div className="border rounded-md p-4 bg-orange-50/50 border-orange-100 flex flex-col gap-2">
-                                <div className="flex items-center gap-2 font-semibold text-orange-900">
-                                    <MousePointerClick className="h-4 w-4" />
-                                    Option B: Filter & Fill
-                                </div>
-                                <p className="text-xs text-orange-700 leading-relaxed">
-                                    Paste <strong>1 column</strong> (Cost). Fills filtered visible rows.
-                                </p>
-                            </div>
+                        {/* Marketplace Selector */}
+                        <div>
+                            <Popover open={marketplaceOpen} onOpenChange={setMarketplaceOpen}>
+                                <PopoverTrigger asChild>
+                                    <Button
+                                        variant="outline"
+                                        className="h-9 gap-2 min-w-[180px] justify-between"
+                                    >
+                                        {selectedMarketplace ? (
+                                            <>
+                                                {getMarketplaceFlag(selectedMarketplace)} {selectedMarketplace}
+                                            </>
+                                        ) : (
+                                            <span className="text-muted-foreground">Select Marketplace</span>
+                                        )}
+                                        <ChevronDown className="h-4 w-4 opacity-50" />
+                                    </Button>
+                                </PopoverTrigger>
+                                    <PopoverContent className="w-[200px] p-0" align="end">
+                                        <Command>
+                                            <CommandInput placeholder="Search marketplace..." />
+                                            <CommandList>
+                                                <CommandEmpty>No marketplace found.</CommandEmpty>
+                                                <CommandGroup>
+                                                    {marketplaces.map((mp) => (
+                                                        <CommandItem
+                                                            key={mp}
+                                                            onSelect={() => handleMarketplaceSelect(mp)}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            <Check
+                                                                className={cn(
+                                                                    "mr-2 h-4 w-4",
+                                                                    selectedMarketplace === mp ? "opacity-100" : "opacity-0"
+                                                                )}
+                                                            />
+                                                            {getMarketplaceFlag(mp)} {mp}
+                                                        </CommandItem>
+                                                    ))}
+                                                </CommandGroup>
+                                            </CommandList>
+                                        </Command>
+                                    </PopoverContent>
+                                </Popover>
                         </div>
 
                         <div className="space-y-2">
                             <div className="flex justify-between items-center">
                                 <label className="text-sm font-medium">Paste Data</label>
                                 {analysis && (
-                                    <Badge variant={analysis.type === "3-col" ? "default" : "secondary"} className="gap-1 animate-in fade-in">
-                                        {analysis.type === "3-col" ? "Smart Match Detected" : "1-Column Detected"}
+                                    <Badge variant="default" className="gap-1 animate-in fade-in">
+                                        {analysis.rows} rows detected
                                     </Badge>
                                 )}
                             </div>
@@ -264,7 +307,7 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows }: BulkPasteDia
                     {step === "input" ? (
                         <>
                             <Button variant="outline" onClick={reset}>Cancel</Button>
-                            <Button disabled={!analysis || analysis.type === "empty"} onClick={handlePreview}>
+                            <Button disabled={!analysis || analysis.type === "empty" || !text.trim() || !selectedMarketplace} onClick={handlePreview}>
                                 Preview Import
                             </Button>
                         </>

@@ -30,25 +30,28 @@ interface GlideVariantProps {
     onFullUpdate?: (newRows: ProductCostRow[]) => void;
 }
 
-export default function GlideVariant({ rows, allRows, activeFilters, setActiveFilters, sorting, setSorting, onRowUpdate, onBulkUpdate }: GlideVariantProps) {
+function GlideVariant({ rows, allRows, activeFilters, setActiveFilters, sorting, setSorting, onRowUpdate, onBulkUpdate }: GlideVariantProps) {
     const columns: GridColumn[] = useMemo(() => [
+        { title: "Marketplace", width: 100, icon: activeFilters["marketplace"]?.length ? "filter" : undefined },
         { title: "Image", width: 80, icon: undefined },
-        { title: "ASIN", width: 120, icon: activeFilters["asin"]?.length ? "filter" : undefined },
-        { title: "SKU", width: 200, icon: activeFilters["sku"]?.length ? "filter" : undefined },
-        { title: "Product Name", width: 250, icon: activeFilters["productName"]?.length ? "filter" : undefined },
-        { title: "Tags", width: 150, icon: activeFilters["tags"]?.length ? "filter" : undefined },
-        { title: "Cost", width: 100, icon: activeFilters["productCost"]?.length ? "filter" : undefined }
+        { title: "ASIN", width: 130, icon: activeFilters["asin"]?.length ? "filter" : undefined },
+        { title: "SKU", width: 180, icon: activeFilters["sku"]?.length ? "filter" : undefined },
+        { title: "Product Name", width: 300, icon: activeFilters["productName"]?.length ? "filter" : undefined },
+        { title: "Cost", width: 100, icon: activeFilters["productCost"]?.length ? "filter" : undefined },
+        { title: "Updated At", width: 180, grow: 1, icon: undefined }
     ], [activeFilters]);
 
     const [filterMenu, setFilterMenu] = useState<{ col: number, bounds: Rectangle } | null>(null);
 
     const getColumnId = (col: number) => {
         switch (col) {
-            case 1: return "asin";
-            case 2: return "sku";
-            case 3: return "productName";
-            case 4: return "tags";
+            case 0: return "marketplace";
+            case 1: return null; // Image - no filter/sort
+            case 2: return "asin";
+            case 3: return "sku";
+            case 4: return "productName";
             case 5: return "productCost";
+            case 6: return "updatedAt";
             default: return null;
         }
     };
@@ -84,7 +87,28 @@ export default function GlideVariant({ rows, allRows, activeFilters, setActiveFi
         }
     }, []);
 
+    const getMarketplaceFlag = (marketplace: string | undefined): string => {
+        const flags: Record<string, string> = {
+            "DE": "🇩🇪",
+            "UK": "🇬🇧",
+            "FR": "🇫🇷",
+            "IT": "🇮🇹",
+            "ES": "🇪🇸",
+            "US": "🇺🇸"
+        };
+        return flags[marketplace || ""] || "🏳️";
+    };
+
+    const formatUpdatedAt = (date: Date | null | undefined): string => {
+        if (!date) return "-";
+        const d = new Date(date);
+        // Check for 1970 dates (epoch) or very old dates
+        if (d.getFullYear() <= 1970) return "-";
+        return d.toISOString().replace('T', ' ').substring(0, 19);
+    };
+
     const getCellContent = useCallback((cell: Item): GridCell => {
+        if (!cell) return { kind: GridCellKind.Loading, allowOverlay: false };
         const [col, row] = cell;
         const rowData = rows[row];
 
@@ -93,37 +117,48 @@ export default function GlideVariant({ rows, allRows, activeFilters, setActiveFi
         }
 
         switch (col) {
-            case 0:
+            case 0: // Marketplace
+                const flag = getMarketplaceFlag(rowData.marketplace);
+                return {
+                    kind: GridCellKind.Text,
+                    data: rowData.marketplace || "",
+                    displayData: `${flag} ${rowData.marketplace || ""}`,
+                    readonly: true,
+                    allowOverlay: true
+                };
+            case 1: // Image
                 return {
                     kind: GridCellKind.Image,
                     data: [rowData.imageUrl || ""],
                     allowOverlay: false,
                     readonly: true
                 };
-            case 1:
+            case 2: // ASIN
                 return { kind: GridCellKind.Text, data: rowData.asin, displayData: rowData.asin, readonly: true, allowOverlay: true };
-            case 2:
+            case 3: // SKU
                 return { kind: GridCellKind.Text, data: rowData.sku, displayData: rowData.sku, readonly: true, allowOverlay: true };
-            case 3:
+            case 4: // Product Name
                 return { kind: GridCellKind.Text, data: rowData.productName || "", displayData: rowData.productName || "", readonly: true, allowOverlay: true };
-            case 4:
-                return {
-                    kind: GridCellKind.Bubble,
-                    data: rowData.tags || [],
-                    allowOverlay: true,
-                };
-            case 5:
+            case 5: // Cost
                 const cost = rowData.productCost;
                 const isChanged = rowData.source === "manual" || rowData.source === "pasted";
                 return {
                     kind: GridCellKind.Number,
-                    data: cost ?? undefined,
-                    displayData: cost ? cost.toFixed(2) : "",
+                    data: cost ?? 0,
+                    displayData: (cost ?? 0).toFixed(2),
                     readonly: false,
                     allowOverlay: true,
                     themeOverride: isChanged ? {
-                        bgCell: "#3f2c06", // Dark amber/brown for modified cell in dark mode
+                        bgCell: "#3f2c06",
                     } : undefined
+                };
+            case 6: // Updated At
+                return {
+                    kind: GridCellKind.Text,
+                    data: formatUpdatedAt(rowData.updatedAt),
+                    displayData: formatUpdatedAt(rowData.updatedAt),
+                    readonly: true,
+                    allowOverlay: true
                 };
             default:
                 return { kind: GridCellKind.Text, data: "", displayData: "", allowOverlay: true };
@@ -132,8 +167,8 @@ export default function GlideVariant({ rows, allRows, activeFilters, setActiveFi
 
     const onCellEdited = useCallback((cell: Item, newValue: EditableGridCell) => {
         const [col, row] = cell;
+        // Cost is now at index 5
         if (col === 5 && newValue.kind === GridCellKind.Number) {
-            // Update Cost
             const val = newValue.data;
             onRowUpdate(row, val === undefined ? null : val);
         }
@@ -258,3 +293,5 @@ export default function GlideVariant({ rows, allRows, activeFilters, setActiveFi
         </div>
     );
 }
+
+export default React.memo(GlideVariant);

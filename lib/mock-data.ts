@@ -52,8 +52,11 @@ export const generateMockData = (): ProductCostRow[] => {
     const rows: ProductCostRow[] = [];
     const totalRows = 500;
 
+    const marketplaces = ["DE", "UK", "FR", "IT", "ES", "US"];
+
     // 1. Add Fixed User Data
     FIXED_DATA.forEach((item, index) => {
+        const hasUpdatedAt = Math.random() > 0.3;
         rows.push({
             rowIndex: index + 1,
             asin: item.asin,
@@ -66,7 +69,9 @@ export const generateMockData = (): ProductCostRow[] => {
             originalCost: item.cost,
             productName: `Sample Product ${item.asin}`,
             imageUrl: `https://picsum.photos/seed/${item.asin}/50/50`,
-            tags: Math.random() > 0.5 ? ['Best Seller', 'New'] : ['Clearance']
+            tags: Math.random() > 0.5 ? ['Best Seller', 'New'] : ['Clearance'],
+            marketplace: marketplaces[index % marketplaces.length],
+            updatedAt: hasUpdatedAt ? new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000) : null
         });
     });
 
@@ -90,6 +95,7 @@ export const generateMockData = (): ProductCostRow[] => {
         const hasCost = Math.random() > 0.4;
         const cost = hasCost ? Number((Math.random() * 50 + 5).toFixed(2)) : null;
 
+        const hasUpdatedAt = cost && Math.random() > 0.3;
         rows.push({
             rowIndex: i,
             asin,
@@ -102,7 +108,9 @@ export const generateMockData = (): ProductCostRow[] => {
             originalCost: cost,
             productName: `${sub} - ${sku}`,
             imageUrl: `https://picsum.photos/seed/${asin}/50/50`,
-            tags: Math.random() > 0.7 ? ['Promo'] : []
+            tags: Math.random() > 0.7 ? ['Promo'] : [],
+            marketplace: marketplaces[Math.floor(Math.random() * marketplaces.length)],
+            updatedAt: hasUpdatedAt ? new Date(Date.now() - Math.random() * 90 * 24 * 60 * 60 * 1000) : null
         });
     }
 
