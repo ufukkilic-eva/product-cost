@@ -1,4 +1,4 @@
-import { ProductCostRow } from "@/lib/types";
+import { ProductCostRow, Store } from "@/lib/types";
 
 const FIXED_DATA = [
     { asin: "B0F9BDQ5W8", sku: "Hydration_Passion Fruit_30_US", cost: 8.75 },
@@ -116,3 +116,34 @@ export const generateMockData = (): ProductCostRow[] => {
 
     return rows;
 };
+
+export const mockStores: Store[] = [
+    {
+        id: "store-1",
+        name: "The AutoFlosser",
+        imageUrl: "https://picsum.photos/seed/autoflosser/40/40",
+        countryCode: "US",
+        marketplace: "Amazon.com"
+    },
+    {
+        id: "store-2",
+        name: "HealthPlus EU",
+        imageUrl: "https://picsum.photos/seed/healthplus/40/40",
+        countryCode: "DE",
+        marketplace: "Amazon.de"
+    },
+    {
+        id: "store-3",
+        name: "VitaStore UK",
+        imageUrl: "https://picsum.photos/seed/vitastore/40/40",
+        countryCode: "UK",
+        marketplace: "Amazon.co.uk"
+    },
+    {
+        id: "store-4",
+        name: "NutriWorld FR",
+        imageUrl: "https://picsum.photos/seed/nutriworld/40/40",
+        countryCode: "FR",
+        marketplace: "Amazon.fr"
+    },
+];

@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { ProductCostRow } from "@/lib/types";
-import { generateMockData } from "@/lib/mock-data";
+import { generateMockData, mockStores } from "@/lib/mock-data";
 import { parseContent } from "@/lib/parser";
 
 import {
@@ -300,7 +300,7 @@ export default function BulkEntryPage() {
         meta: tableMeta
     });
 
-    const handleBulkPaste = (text: string, mode: "3-col" | "1-col", marketplace?: string) => {
+    const handleBulkPaste = (text: string, mode: "3-col" | "1-col", storeId?: string) => {
         const applyUpdates = (newRows: ProductCostRow[], count: number) => {
             setRows(newRows);
             toast.success(`Successfully imported and saved ${count} products.`);
@@ -310,13 +310,14 @@ export default function BulkEntryPage() {
         let updatedCount = 0;
         const newRows = [...rows];
 
-        // Filter target rows by marketplace if specified
-        const targetRowIndices = marketplace
-            ? rows.map((r, i) => r.marketplace === marketplace ? i : -1).filter(i => i !== -1)
+        // Find the store and filter target rows by store's country code if specified
+        const selectedStore = storeId ? mockStores.find(s => s.id === storeId) : null;
+        const targetRowIndices = selectedStore
+            ? rows.map((r, i) => r.marketplace === selectedStore.countryCode ? i : -1).filter(i => i !== -1)
             : rows.map((_, i) => i);
 
         result.rows.forEach(pRow => {
-            // Find match only within target rows (filtered by marketplace)
+            // Find match only within target rows (filtered by store)
             const matchIndex = newRows.findIndex((r, i) =>
                 targetRowIndices.includes(i) && (r.asin === pRow.asin || r.sku === pRow.sku)
             );
@@ -338,14 +339,6 @@ export default function BulkEntryPage() {
         applyUpdates(newRows, updatedCount);
     };
 
-    // Get unique marketplaces for the dialog
-    const uniqueMarketplaces = useMemo(() => {
-        const set = new Set<string>();
-        rows.forEach(row => {
-            if (row.marketplace) set.add(row.marketplace);
-        });
-        return Array.from(set).sort();
-    }, [rows]);
 
     if (!hasMounted) {
         return null;
@@ -424,7 +417,7 @@ export default function BulkEntryPage() {
                             onPaste={handleBulkPaste}
                             filteredRows={table.getFilteredRowModel().rows}
                             allRows={rows}
-                            marketplaces={uniqueMarketplaces}
+                            stores={mockStores}
                         />
                     </div>
 

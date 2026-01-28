@@ -32,3 +32,11 @@ export interface ParseResult {
     warnings: number;
   };
 }
+
+export interface Store {
+  id: string;
+  name: string;
+  imageUrl: string;
+  countryCode: string;
+  marketplace: string;
+}

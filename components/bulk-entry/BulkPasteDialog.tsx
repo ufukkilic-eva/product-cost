@@ -14,7 +14,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ClipboardPaste, Info, ArrowLeft, AlertCircle, ChevronDown, Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { ProductCostRow } from "@/lib/types";
+import { ProductCostRow, Store } from "@/lib/types";
 import { parseContent } from "@/lib/parser";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -42,32 +42,20 @@ import { Row } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 
 interface BulkPasteDialogProps {
-    onPaste: (text: string, mode: "3-col" | "1-col", marketplace?: string) => void;
+    onPaste: (text: string, mode: "3-col" | "1-col", storeId?: string) => void;
     filteredRows: Row<ProductCostRow>[];
     allRows: ProductCostRow[];
-    marketplaces?: string[];
+    stores?: Store[];
 }
 
-const getMarketplaceFlag = (marketplace: string): string => {
-    const flags: Record<string, string> = {
-        "DE": "🇩🇪",
-        "UK": "🇬🇧",
-        "FR": "🇫🇷",
-        "IT": "🇮🇹",
-        "ES": "🇪🇸",
-        "US": "🇺🇸"
-    };
-    return flags[marketplace] || "🏳️";
-};
-
-export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces = [] }: BulkPasteDialogProps) {
+export function BulkPasteDialog({ onPaste, filteredRows, allRows, stores = [] }: BulkPasteDialogProps) {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<"input" | "preview">("input");
     const [text, setText] = useState("");
     const [analysis, setAnalysis] = useState<{ type: "empty" | "1-col" | "3-col", rows: number, preview: string } | null>(null);
     const [previewData, setPreviewData] = useState<{ asin: string, sku: string, cost: number, currentCost?: number | null, status: "matched" | "unmatched" }[]>([]);
-    const [selectedMarketplace, setSelectedMarketplace] = useState<string>("");
-    const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+    const [selectedStore, setSelectedStore] = useState<Store | null>(null);
+    const [storeOpen, setStoreOpen] = useState(false);
 
     const analyzeText = (input: string) => {
         if (!input || typeof input !== 'string' || !input.trim()) {
@@ -94,10 +82,10 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
         analyzeText(val);
     }
 
-    const handleMarketplaceSelect = (marketplace: string) => {
-        setSelectedMarketplace(marketplace);
-        setMarketplaceOpen(false);
-        // Re-analyze with new marketplace
+    const handleStoreSelect = (store: Store) => {
+        setSelectedStore(store);
+        setStoreOpen(false);
+        // Re-analyze with new store
         if (text) {
             const lines = text.trim().split(/\r?\n/).filter(line => line.trim() !== "");
             if (lines.length > 0) {
@@ -116,9 +104,9 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
         const previews: typeof previewData = [];
         const result = parseContent(text);
 
-        // Filter by marketplace if selected
-        const targetRows = selectedMarketplace
-            ? allRows.filter(r => r.marketplace === selectedMarketplace)
+        // Filter by store's country code if selected
+        const targetRows = selectedStore
+            ? allRows.filter(r => r.marketplace === selectedStore.countryCode)
             : allRows;
 
         result.rows.forEach(pRow => {
@@ -140,7 +128,7 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
 
     const handleConfirm = () => {
         if (!analysis || analysis.type === "empty") return;
-        onPaste(text, "3-col", selectedMarketplace || undefined);
+        onPaste(text, "3-col", selectedStore?.id || undefined);
         reset();
     }
 
@@ -151,7 +139,7 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
             setText("");
             setAnalysis(null);
             setPreviewData([]);
-            setSelectedMarketplace("");
+            setSelectedStore(null);
         }, 300);
     }
 
@@ -174,7 +162,7 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
                         <DialogTitle>{step === "input" ? "Import Product Costs" : "Preview Import"}</DialogTitle>
                         <DialogDescription>
                             {step === "input"
-                                ? "Paste your ASIN/SKU and Cost data to bulk update product costs for the selected marketplace. Format: ASIN, SKU, Cost (tab or comma separated)."
+                                ? "Paste your ASIN/SKU and Cost data to bulk update product costs for the selected store. Format: ASIN, SKU, Cost (tab, comma or space separated)."
                                 : `Review the ${previewData.length} changes that will be applied.`}
                         </DialogDescription>
                     </div>
@@ -182,50 +170,79 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
 
                 {step === "input" ? (
                     <div className="space-y-4 py-2">
-                        {/* Marketplace Selector */}
-                        <div>
-                            <Popover open={marketplaceOpen} onOpenChange={setMarketplaceOpen}>
+                        {/* Store Selector */}
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium">Store</label>
+                            <Popover open={storeOpen} onOpenChange={setStoreOpen}>
                                 <PopoverTrigger asChild>
                                     <Button
                                         variant="outline"
-                                        className="h-9 gap-2 min-w-[180px] justify-between"
+                                        className="w-full h-auto py-2.5 px-3 justify-between"
                                     >
-                                        {selectedMarketplace ? (
-                                            <>
-                                                {getMarketplaceFlag(selectedMarketplace)} {selectedMarketplace}
-                                            </>
+                                        {selectedStore ? (
+                                            <div className="flex items-center gap-3">
+                                                <img
+                                                    src={selectedStore.imageUrl}
+                                                    alt={selectedStore.name}
+                                                    className="w-8 h-8 rounded object-cover"
+                                                />
+                                                <div className="flex flex-col items-start">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="font-medium text-sm">{selectedStore.name}</span>
+                                                        <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                                                            {selectedStore.countryCode}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-xs text-muted-foreground">{selectedStore.marketplace}</span>
+                                                </div>
+                                            </div>
                                         ) : (
-                                            <span className="text-muted-foreground">Select Marketplace</span>
+                                            <span className="text-muted-foreground">Select a store</span>
                                         )}
-                                        <ChevronDown className="h-4 w-4 opacity-50" />
+                                        <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
                                     </Button>
                                 </PopoverTrigger>
-                                    <PopoverContent className="w-[200px] p-0" align="end">
-                                        <Command>
-                                            <CommandInput placeholder="Search marketplace..." />
-                                            <CommandList>
-                                                <CommandEmpty>No marketplace found.</CommandEmpty>
-                                                <CommandGroup>
-                                                    {marketplaces.map((mp) => (
-                                                        <CommandItem
-                                                            key={mp}
-                                                            onSelect={() => handleMarketplaceSelect(mp)}
-                                                            className="cursor-pointer"
-                                                        >
+                                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                                    <Command>
+                                        <CommandInput placeholder="Search store..." />
+                                        <CommandList>
+                                            <CommandEmpty>No store found.</CommandEmpty>
+                                            <CommandGroup>
+                                                {stores.map((store) => (
+                                                    <CommandItem
+                                                        key={store.id}
+                                                        onSelect={() => handleStoreSelect(store)}
+                                                        className="cursor-pointer py-2"
+                                                    >
+                                                        <div className="flex items-center gap-3 w-full">
+                                                            <img
+                                                                src={store.imageUrl}
+                                                                alt={store.name}
+                                                                className="w-8 h-8 rounded object-cover"
+                                                            />
+                                                            <div className="flex flex-col flex-1">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="font-medium text-sm">{store.name}</span>
+                                                                    <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                                                                        {store.countryCode}
+                                                                    </span>
+                                                                </div>
+                                                                <span className="text-xs text-muted-foreground">{store.marketplace}</span>
+                                                            </div>
                                                             <Check
                                                                 className={cn(
-                                                                    "mr-2 h-4 w-4",
-                                                                    selectedMarketplace === mp ? "opacity-100" : "opacity-0"
+                                                                    "h-4 w-4 shrink-0",
+                                                                    selectedStore?.id === store.id ? "opacity-100" : "opacity-0"
                                                                 )}
                                                             />
-                                                            {getMarketplaceFlag(mp)} {mp}
-                                                        </CommandItem>
-                                                    ))}
-                                                </CommandGroup>
-                                            </CommandList>
-                                        </Command>
-                                    </PopoverContent>
-                                </Popover>
+                                                        </div>
+                                                    </CommandItem>
+                                                ))}
+                                            </CommandGroup>
+                                        </CommandList>
+                                    </Command>
+                                </PopoverContent>
+                            </Popover>
                         </div>
 
                         <div className="space-y-2">
@@ -307,7 +324,7 @@ export function BulkPasteDialog({ onPaste, filteredRows, allRows, marketplaces =
                     {step === "input" ? (
                         <>
                             <Button variant="outline" onClick={reset}>Cancel</Button>
-                            <Button disabled={!analysis || analysis.type === "empty" || !text.trim() || !selectedMarketplace} onClick={handlePreview}>
+                            <Button disabled={!analysis || analysis.type === "empty" || !text.trim() || !selectedStore} onClick={handlePreview}>
                                 Preview Import
                             </Button>
                         </>
